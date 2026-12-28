@@ -7,6 +7,9 @@
 # Библиотеки намеренно убраны из рабочего каталога приложения. На iPhone
 # с Ad Hoc- или Enterprise-подписью относительный путь libs/... запрещён,
 # симулятор сам такого запрета не воспроизводит.
+#
+# Рисование идёт через OpenGL ES: SDL собран для устройства, и его вариант
+# для Metal роняет симулятор (константы выровнены на 4 байта вместо 256).
 set -euo pipefail
 
 src="$1"
@@ -58,11 +61,18 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 
 xcrun simctl uninstall "$udid" rocks.koreader.ios 2>/dev/null || true
 xcrun simctl install "$udid" "$app"
-xcrun simctl launch --console-pty "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1 &
+SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch --console-pty "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1 &
+
+# Без этой проверки домашний экран после падения сошёл бы за интерфейс.
+running() {
+  xcrun simctl spawn "$udid" launchctl list |
+    awk '/UIKitApplication:rocks\.koreader\.ios/ && $1 ~ /^[0-9]+$/ {ok = 1} END {exit !ok}'
+}
 
 result=black
 for _ in $(seq 1 24); do
   sleep 5
+  if ! running; then result=crashed; break; fi
   xcrun simctl io "$udid" screenshot "$work/shot.png" >/dev/null 2>&1 || continue
   sips -Z 120 -s format bmp "$work/shot.png" --out "$work/shot.bmp" >/dev/null
   light="$(python3 - "$work/shot.bmp" <<'P'
@@ -76,8 +86,8 @@ print(int(sum(vals) / len(vals)))
 P
 )"
   if [ "$light" -gt 120 ]; then
-    result=visible
-    sleep 6
+    sleep 15
+    if running; then result=visible; else result=crashed; fi
     xcrun simctl io "$udid" screenshot "$work/shot.png" >/dev/null 2>&1
     break
   fi
@@ -90,7 +100,7 @@ xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
 echo "--- [$label] журнал, начало"; head -c 4500 "$log"; echo
 echo "--- [$label] журнал, конец"; tail -c 2500 "$log"; echo
 for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
-  if [ -f "$f" ]; then echo "--- [$label] $f"; head -c 4000 "$f"; mv "$f" "$work/"; fi
+  if [ -f "$f" ]; then echo "--- [$label] $f"; head -c 4000 "$f"; echo; mv "$f" "$work/"; fi
 done
 if [ -n "${SHOW_SCREENSHOT:-}" ]; then
   sips -Z 760 -s format jpeg -s formatOptions 45 "$work/shot.png" --out "$work/shot.jpg" >/dev/null
