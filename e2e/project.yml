@@ -1,0 +1,29 @@
+name: E2E
+options:
+  bundleIdPrefix: test.koreader
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Host
+schemes:
+  UITests:
+    build:
+      targets:
+        Host: all
+        UITests: [test]
+    test:
+      targets: [UITests]

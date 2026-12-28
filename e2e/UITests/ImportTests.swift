@@ -1,0 +1,93 @@
+import XCTest
+
+final class ImportTests: XCTestCase {
+    let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+    let koreader = XCUIApplication(bundleIdentifier: "rocks.koreader.ios")
+
+    override func setUp() { continueAfterFailure = false }
+
+    func shot(_ name: String) {
+        let dir = "/tmp/ko-e2e"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+    }
+
+    func item(_ app: XCUIApplication, _ prefix: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", prefix, prefix)).firstMatch
+    }
+
+    /// Files > Browse > On My iPhone
+    func openLocalStorage() {
+        files.terminate()
+        files.launch()
+        let browse = files.tabBars.buttons["Browse"].firstMatch
+        if browse.waitForExistence(timeout: 20) {
+            for _ in 0..<3 where !files.staticTexts["On My iPhone"].exists { browse.tap(); sleep(1) }
+        }
+        let local = item(files, "On My iPhone")
+        if local.waitForExistence(timeout: 10), local.isHittable { local.tap() }
+        sleep(3)
+    }
+
+    func testFolderVisible() {
+        openLocalStorage()
+        shot("1-files")
+        let folder = item(files, "KOReader")
+        let found = folder.waitForExistence(timeout: 15)
+        if !found { print(files.debugDescription) }
+        XCTAssertTrue(found, "no KOReader folder in Files")
+        folder.tap()
+        sleep(3)
+        shot("1-files-folder")
+    }
+
+    func testImportButton() {
+        koreader.launch()
+        sleep(11)
+        shot("2-plus-menu")
+        let book = item(koreader, "sample-book")
+        var found = book.waitForExistence(timeout: 30)
+        shot("2-picker")
+        if !found {
+            // The picker opened somewhere else: go to On My iPhone.
+            let browse = koreader.buttons["Browse"].firstMatch
+            if browse.exists { browse.tap(); sleep(1); if browse.exists { browse.tap() } }
+            let local = item(koreader, "On My iPhone")
+            if local.waitForExistence(timeout: 5) { local.tap() }
+            found = book.waitForExistence(timeout: 10)
+            shot("2-picker-browsed")
+        }
+        if !found { print(koreader.debugDescription) }
+        XCTAssertTrue(found, "sample-book is not in the picker")
+        book.tap()
+        sleep(1)
+        let open = koreader.buttons["Open"].firstMatch
+        if open.exists { open.tap() }
+        sleep(7)
+        shot("2-imported")
+    }
+
+    func testOpenIn() {
+        openLocalStorage()
+        let book = item(files, "shared-book")
+        XCTAssertTrue(book.waitForExistence(timeout: 15), "shared-book is not in Files")
+        book.press(forDuration: 1.5)
+        sleep(2)
+        shot("3-context")
+        let share = files.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "no Share item")
+        share.tap()
+        sleep(4)
+        shot("3-share")
+        let target = item(files, "KOReader")
+        let open = item(files, "Open in KOReader")
+        if open.exists { open.tap() } else if target.waitForExistence(timeout: 8) { target.tap() } else {
+            print(files.debugDescription)
+            XCTFail("KOReader is not in the share sheet")
+        }
+        XCTAssertTrue(koreader.wait(for: .runningForeground, timeout: 25), "KOReader did not open")
+        sleep(12)
+        shot("3-opened")
+    }
+}

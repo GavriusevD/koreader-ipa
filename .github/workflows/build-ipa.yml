@@ -1,6 +1,6 @@
 # Собирает неподписанный IPA порта KOReader (hezi/koreader-ios) на Mac от GitHub.
 # Исходники берутся по закреплённым коммитам, поверх них ложится
-# patches/ios-startup.patch. В конце приложение запускается в симуляторе iPhone:
+# патчи из папки patches. В конце приложение запускается в симуляторе iPhone:
 # если запуск красный, IPA лучше не ставить.
 
 name: KOReader iOS IPA
@@ -67,6 +67,8 @@ jobs:
             platform/ios/project.yml
           # Чёрный экран при запуске: поиск библиотек, crash.log и ошибка на экране
           git apply ../patches/ios-startup.patch
+          # Книги: кнопка «Import files here» и «Открыть в KOReader» из других приложений
+          git apply ../patches/ios-import.patch
           git submodule update --init --depth 1 --jobs 3 base l10n resources/fonts
           git -C base fetch -q --depth 1 origin "$BASE_COMMIT"
           git -C base checkout -q --detach "$BASE_COMMIT"
@@ -155,6 +157,10 @@ jobs:
             fail "Есть ссылка на библиотеку с Mac, на iPhone её не будет"
           fi
 
+          for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")" = true ] || fail "Выключен $key: папки KOReader не будет в Файлах"
+          done
+
           version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
           [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "Некорректная версия: '$version'"
 
@@ -192,3 +198,7 @@ jobs:
 
       - name: Проверить запуск в симуляторе
         run: ci/simulator-check.sh "$APP" "KOReader $VERSION"
+
+      - name: Пройти импорт в симуляторе
+        if: always()
+        run: e2e/run.sh "$APP"
