@@ -17,6 +17,7 @@ if [ -z "${DEVELOPER_DIR:-}" ]; then
   export DEVELOPER_DIR="$newest/Contents/Developer"
 fi
 
+here="$(cd "$(dirname "$0")" && pwd)"
 src="$1"
 label="$2"
 work="$(mktemp -d)"
@@ -104,8 +105,16 @@ log="$data/Documents/crash.log"
 xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
 echo "--- [$label] журнал, начало"; head -c 4500 "$log"; echo
 echo "--- [$label] журнал, конец"; tail -c 2500 "$log"; echo
-for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
-  if [ -f "$f" ]; then echo "--- [$label] $f"; head -c 4000 "$f"; echo; mv "$f" "$work/"; fi
+reports="$HOME/Library/Logs/DiagnosticReports"
+if [ "$result" = crashed ]; then
+  # Система пишет отчёт о падении не сразу
+  for _ in $(seq 1 12); do
+    if compgen -G "$reports/KOReader*" >/dev/null; then break; fi
+    sleep 5
+  done
+fi
+for f in "$reports"/KOReader*; do
+  if [ -f "$f" ]; then echo "--- [$label] $f"; python3 "$here/crash-summary.py" "$f"; mv "$f" "$work/"; fi
 done
 if [ -n "${SHOW_SCREENSHOT:-}" ]; then
   sips -Z 760 -s format jpeg -s formatOptions 45 "$work/shot.png" --out "$work/shot.jpg" >/dev/null

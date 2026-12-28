@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 newest="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)"
 export DEVELOPER_DIR="$newest/Contents/Developer"
-xcodebuild -version | head -1
+xcodebuild -version
 work="$(mktemp -d)"; app="$work/KOReader.app"; cp -R "$1" "$app"
 while IFS= read -r -d '' f; do
   case "$(file -b "$f")" in "Mach-O 64-bit"*)
@@ -94,7 +94,10 @@ ls -la "$docs" | grep -i book || true
 cmp "$work/shared-book.epub" "$docs/shared-book.epub" && echo "RESULT open-in: file is intact"
 grep -a "opening file" "$docs/crash.log" | tail -2 || true
 tail -c 1500 "$docs/crash.log"
-for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do [ -f "$f" ] && { echo "--- $f"; head -c 3000 "$f"; echo; }; done
+sleep 20
+for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
+  if [ -f "$f" ]; then echo "--- $f"; python3 "$here/../ci/crash-summary.py" "$f"; fi
+done
 for f in /tmp/ko-e2e/*.png; do
   n="$(basename "$f" .png)"; sips -Z 620 -s format jpeg -s formatOptions 40 "$f" --out "$work/$n.jpg" >/dev/null
   echo; echo "JPEG-BEGIN $n"; base64 -i "$work/$n.jpg" | fold -w 200; echo "JPEG-END $n"

@@ -1,0 +1,36 @@
+name: Проверка готового IPA в симуляторе
+on:
+  push:
+    branches: [import]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      ARTIFACT: "18097827566"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Взять собранный IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/ko.zip"
+          mkdir "$RUNNER_TEMP/ipa" && cd "$RUNNER_TEMP/ipa"
+          ditto -x -k ../ko.zip .
+          inner="$(find . -maxdepth 1 -name '*.ipa' -print -quit)"
+          if [ -n "$inner" ]; then ditto -x -k "$inner" .; fi
+          echo "APP=$PWD/Payload/KOReader.app" >> "$GITHUB_ENV"
+          ls -la Payload/KOReader.app
+          plutil -p Payload/KOReader.app/Info.plist | grep -i "sharing\|InPlace"
+      - name: Запуск, три раза
+        run: |
+          for i in 1 2 3; do ci/simulator-check.sh "$APP" "запуск $i" > "/tmp/check$i.txt" 2>&1 || true; grep RESULT "/tmp/check$i.txt" || tail -20 "/tmp/check$i.txt"; done
+          for i in 1 2 3; do if ! grep -q "RESULT.*visible" "/tmp/check$i.txt"; then grep -A80 "DiagnosticReports" "/tmp/check$i.txt" || tail -60 "/tmp/check$i.txt"; fi; done
+      - name: Пройти импорт
+        if: always()
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install -q xcodegen; fi
+          e2e/run.sh "$APP"
