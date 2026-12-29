@@ -1,5 +1,5 @@
 diff --git a/platform/ios/ios_loader.m b/platform/ios/ios_loader.m
-index 300f617cf..c3865e36c 100644
+index 300f617cf..1fd9cc475 100644
 --- a/platform/ios/ios_loader.m
 +++ b/platform/ios/ios_loader.m
 @@ -13,6 +13,7 @@
@@ -10,7 +10,7 @@ index 300f617cf..c3865e36c 100644
  
  #include <SDL3/SDL_main.h>
  
-@@ -30,8 +31,85 @@
+@@ -30,8 +31,86 @@
  #define LANGUAGE "en_US.UTF-8"
  #define LUA_ERROR "failed to run lua chunk: %s\n"
  
@@ -30,8 +30,8 @@ index 300f617cf..c3865e36c 100644
 +    return log;
 +}
 +
-+/* SDL keeps the process alive after main() returns, so a startup error would
-+ * otherwise be nothing but a black screen. */
++/* SDL keeps the process alive after main() returns, so without this an error
++ * would leave nothing but a black screen or a picture that doesn't react. */
 +static void show_error(NSString *error, NSString *logPath) {
 +    fflush(stdout);
 +    NSString *tail = @"";
@@ -59,7 +59,8 @@ index 300f617cf..c3865e36c 100644
 +    text.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways;
 +    text.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
 +    text.text = [NSString stringWithFormat:
-+        @"KOReader failed to start.\n\n%@\n\n--- crash.log ---\n%@", error, tail];
++        @"KOReader has stopped because of an error.\nClose the app and open it again.\n\n"
++         "%@\n\n--- crash.log ---\n%@", error, tail];
 +
 +    UIViewController *controller = [UIViewController new];
 +    controller.view = text;
@@ -96,7 +97,7 @@ index 300f617cf..c3865e36c 100644
          NSString *resourcePath = [[NSBundle mainBundle] resourcePath];
          if (!resourcePath) {
              fprintf(stderr, "[%s]: NSBundle resourcePath is nil\n", LOGNAME);
-@@ -46,6 +124,7 @@ int main(int argc, char *argv[]) {
+@@ -46,6 +125,7 @@ int main(int argc, char *argv[]) {
          if (chdir([koreaderDir fileSystemRepresentation]) != 0) {
              fprintf(stderr, "[%s]: chdir(%s) failed\n", LOGNAME,
                      [koreaderDir fileSystemRepresentation]);
@@ -104,7 +105,7 @@ index 300f617cf..c3865e36c 100644
              return EXIT_FAILURE;
          }
  
-@@ -73,13 +152,6 @@ int main(int argc, char *argv[]) {
+@@ -73,13 +153,6 @@ int main(int argc, char *argv[]) {
           * KOReader still self-identifies as the SDL emulator otherwise. */
          setenv("KO_IOS", "1", 1);
  
@@ -118,7 +119,7 @@ index 300f617cf..c3865e36c 100644
          lua_State *L = luaL_newstate();
          luaL_openlibs(L);
  
-@@ -100,9 +172,11 @@ int main(int argc, char *argv[]) {
+@@ -100,9 +173,11 @@ int main(int argc, char *argv[]) {
              }
          }
  
