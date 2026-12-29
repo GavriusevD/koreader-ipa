@@ -1,0 +1,85 @@
+name: Page browser на Linux
+on:
+  push:
+    branches: [import]
+    paths: ['patches/**', 'e2e/page_browser.lua', 'e2e/linux.sh', '.github/workflows/linux.yml']
+permissions:
+  contents: read
+concurrency:
+  group: koreader-linux
+  cancel-in-progress: true
+env:
+  # hezi/koreader-ios: master a7cf2a9 + PR #12 (зависание при свайпах от края, падения меню)
+  KO_COMMIT: c2009a8dec4880a55721de3bb4948ec20880b64f
+  # hezi/koreader-ios: PR #11 (сборка с чистого клона, корректная версия в Info.plist)
+  FIX_COMMIT: f8d29582a6e3f4b1230a705ca18984e57285aca3
+  # hezi/koreader-base-ios: master 6e4bafc + PR #1 (вторая половина исправления зависаний)
+  BASE_COMMIT: 892fb0beb7a1eaaa1e3ba992ac825488130e5e0d
+  # Тег KOReader, от которого считается номер версии: в форке тегов нет
+  KO_TAG: v2026.03
+
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Скачать исходники
+        run: |
+          git init -q koreader
+          cd koreader
+          git remote add origin https://github.com/hezi/koreader-ios.git
+          git remote add upstream https://github.com/koreader/koreader.git
+          git fetch -q --no-tags --filter=tree:0 origin "$KO_COMMIT" "$FIX_COMMIT"
+          git fetch -q --no-tags --filter=tree:0 upstream "refs/tags/$KO_TAG:refs/tags/$KO_TAG"
+          git checkout -q --detach "$KO_COMMIT"
+          # PR #11 и PR #12 меняют разные файлы, поэтому слияние не нужно
+          git checkout -q "$FIX_COMMIT" -- \
+            make/ios.mk \
+            platform/ios/Info.plist.in \
+            platform/ios/do_ios_bundle.sh \
+            platform/ios/precompile-lua.sh \
+            platform/ios/project.yml
+          # Чёрный экран при запуске: поиск библиотек, crash.log и ошибка на экране
+          git apply ../patches/ios-startup.patch
+          # Книги: кнопка «Import files here» и «Поделиться → KOReader»
+          git apply ../patches/ios-import.patch
+          # Кеш страниц по размеру памяти: без него листание медленное
+          git apply ../patches/ios-cache.patch
+          # Page browser: ошибка в запросе к статистике и сбитые настройки открытой книги
+          git apply ../patches/page-browser.patch
+          git submodule update --init --depth 1 --jobs 3 base l10n resources/fonts
+          git -C base fetch -q --depth 1 origin "$BASE_COMMIT"
+          git -C base checkout -q --detach "$BASE_COMMIT"
+          # DjVu: при прокрутке и обрезке полей рисовалась не та часть страницы
+          git -C base apply ../../patches/djvu-offset.patch
+          git -C base submodule update --init --recursive --depth 1
+          git describe
+
+      - name: Установить инструменты
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf automake bash cmake gettext libtool nasm ninja-build patch pkg-config unzip wget \
+            ccache xvfb imagemagick libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev >/dev/null
+          pipx install -q 'meson>=1.8.3' || pip install --user --break-system-packages 'meson>=1.8.3'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ccache
+            koreader/base/build/downloads
+          key: linux-${{ env.BASE_COMMIT }}-${{ github.run_id }}
+          restore-keys: linux-${{ env.BASE_COMMIT }}-
+      - name: Собрать
+        run: |
+          cd koreader
+          if ! make > ../make.log 2>&1; then tail -80 ../make.log; exit 1; fi
+          tail -3 ../make.log; ls -d koreader-emulator-*/koreader
+      - name: Проверить
+        run: |
+          python3 e2e/make_epub.py long-book.epub
+          git -C koreader show HEAD:frontend/apps/reader/modules/readerthumbnail.lua > old-thumbnail.lua
+          e2e/linux.sh "$(ls -d koreader/koreader-emulator-*/koreader)" "$PWD/long-book.epub" "$PWD/old-thumbnail.lua"
