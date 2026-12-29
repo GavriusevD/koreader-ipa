@@ -1,6 +1,6 @@
 # Собирает неподписанный IPA порта KOReader (hezi/koreader-ios) на Mac от GitHub.
-# Исходники берутся по закреплённым коммитам, поверх них ложится
-# patches/ios-startup.patch. В конце приложение запускается в симуляторе iPhone:
+# Исходники берутся по закреплённым коммитам, поверх них ложатся патчи
+# из папки patches. В конце приложение запускается в симуляторе iPhone:
 # если запуск красный, IPA лучше не ставить.
 
 name: KOReader iOS IPA
@@ -67,9 +67,15 @@ jobs:
             platform/ios/project.yml
           # Чёрный экран при запуске: поиск библиотек, crash.log и ошибка на экране
           git apply ../patches/ios-startup.patch
+          # Книги: кнопка «Import files here» и «Поделиться → KOReader»
+          git apply ../patches/ios-import.patch
+          # Кеш страниц по размеру памяти: без него листание медленное
+          git apply ../patches/ios-cache.patch
           git submodule update --init --depth 1 --jobs 3 base l10n resources/fonts
           git -C base fetch -q --depth 1 origin "$BASE_COMMIT"
           git -C base checkout -q --detach "$BASE_COMMIT"
+          # DjVu: при прокрутке и обрезке полей рисовалась не та часть страницы
+          git -C base apply ../../patches/djvu-offset.patch
           git -C base submodule update --init --recursive --depth 1
           git describe
 
@@ -122,9 +128,6 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            GCC_SYMBOLS_PRIVATE_EXTERN=NO \
-            DEAD_CODE_STRIPPING=NO \
-            STRIP_INSTALLED_PRODUCT=NO \
             build
 
       - name: Проверить приложение
@@ -139,7 +142,8 @@ jobs:
 
           symbols="$(nm -gU "$bin")"
           for s in ko_ios_get_safe_area_pixels ko_ios_pick_folder_start \
-                   ko_ios_pick_folder_poll ko_ios_resolve_bookmark; do
+                   ko_ios_pick_folder_poll ko_ios_resolve_bookmark \
+                   ko_ios_import_start ko_ios_import_poll; do
             grep -q " T _$s\$" <<<"$symbols" || fail "Нет функции $s: приложение упало бы при запуске"
           done
 
@@ -154,6 +158,10 @@ jobs:
                -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
             fail "Есть ссылка на библиотеку с Mac, на iPhone её не будет"
           fi
+
+          for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")" = true ] || fail "Выключен $key: папки KOReader не будет в Файлах"
+          done
 
           version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
           [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "Некорректная версия: '$version'"

@@ -1,0 +1,25 @@
+diff --git a/djvu.c b/djvu.c
+index 4587143..69e951f 100644
+--- a/djvu.c
++++ b/djvu.c
+@@ -589,6 +589,9 @@ static int drawPage(lua_State *L) {
+ 	DjvuPage *page = (DjvuPage*) luaL_checkudata(L, 1, "djvupage");
+ 	DrawContext *dc = (DrawContext*) lua_topointer(L, 2);
+ 	BlitBuffer *bb = (BlitBuffer*) lua_topointer(L, 3);
++	// position of bb on the page, when bb only holds a part of it
++	int offset_x = (int) luaL_checkint(L, 4);
++	int offset_y = (int) luaL_checkint(L, 5);
+ 	ddjvu_render_mode_t djvu_render_mode = (int) luaL_checkint(L, 6);
+ 	ddjvu_rect_t pagerect, renderrect;
+ 	// map KOReader gamma to djvulibre gamma
+@@ -634,8 +637,8 @@ static int drawPage(lua_State *L) {
+ 	 * and up. So we need to handle positive offset manually when copying
+ 	 * imagebuffer to blitbuffer (framebuffer).
+ 	 */
+-	renderrect.x = MAX(-dc->offset_x, 0);
+-	renderrect.y = MAX(-dc->offset_y, 0);
++	renderrect.x = MAX(offset_x - dc->offset_x, 0);
++	renderrect.y = MAX(offset_y - dc->offset_y, 0);
+ 	renderrect.w = MIN(pagerect.w - renderrect.x, bb->w);
+ 	renderrect.h = MIN(pagerect.h - renderrect.y, bb->h);
+ 

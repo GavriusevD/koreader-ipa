@@ -1,5 +1,5 @@
 diff --git a/platform/ios/ios_loader.m b/platform/ios/ios_loader.m
-index 9f287713..42fa09c1 100644
+index 300f617cf..c3865e36c 100644
 --- a/platform/ios/ios_loader.m
 +++ b/platform/ios/ios_loader.m
 @@ -13,6 +13,7 @@
@@ -10,14 +10,16 @@ index 9f287713..42fa09c1 100644
  
  #include <SDL3/SDL_main.h>
  
-@@ -30,8 +31,82 @@
+@@ -30,8 +31,85 @@
  #define LANGUAGE "en_US.UTF-8"
  #define LUA_ERROR "failed to run lua chunk: %s\n"
  
 +/* Nothing reads stdout/stderr of a sideloaded app. Send them to crash.log in
 + * Documents: the Files app can reach it, and KOReader's own bug report uses
-+ * that name. The log of the previous run is kept as crash.prev.log. */
++ * that name. The log of the previous run is kept as crash.prev.log.
++ * With a console attached (Xcode, simctl --console-pty), leave them alone. */
 +static NSString *redirect_output(NSString *dir) {
++    if (isatty(STDERR_FILENO)) return nil;
 +    NSString *log = [dir stringByAppendingPathComponent:@"crash.log"];
 +    NSString *prev = [dir stringByAppendingPathComponent:@"crash.prev.log"];
 +    rename([log fileSystemRepresentation], [prev fileSystemRepresentation]);
@@ -54,6 +56,7 @@ index 9f287713..42fa09c1 100644
 +
 +    UITextView *text = [[UITextView alloc] initWithFrame:window.bounds];
 +    text.editable = NO;
++    text.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways;
 +    text.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
 +    text.text = [NSString stringWithFormat:
 +        @"KOReader failed to start.\n\n%@\n\n--- crash.log ---\n%@", error, tail];
@@ -93,7 +96,7 @@ index 9f287713..42fa09c1 100644
          NSString *resourcePath = [[NSBundle mainBundle] resourcePath];
          if (!resourcePath) {
              fprintf(stderr, "[%s]: NSBundle resourcePath is nil\n", LOGNAME);
-@@ -46,6 +121,7 @@ int main(int argc, char *argv[]) {
+@@ -46,6 +124,7 @@ int main(int argc, char *argv[]) {
          if (chdir([koreaderDir fileSystemRepresentation]) != 0) {
              fprintf(stderr, "[%s]: chdir(%s) failed\n", LOGNAME,
                      [koreaderDir fileSystemRepresentation]);
@@ -101,7 +104,7 @@ index 9f287713..42fa09c1 100644
              return EXIT_FAILURE;
          }
  
-@@ -79,13 +155,6 @@ int main(int argc, char *argv[]) {
+@@ -73,13 +152,6 @@ int main(int argc, char *argv[]) {
           * KOReader still self-identifies as the SDL emulator otherwise. */
          setenv("KO_IOS", "1", 1);
  
@@ -115,7 +118,7 @@ index 9f287713..42fa09c1 100644
          lua_State *L = luaL_newstate();
          luaL_openlibs(L);
  
-@@ -106,9 +175,11 @@ int main(int argc, char *argv[]) {
+@@ -100,9 +172,11 @@ int main(int argc, char *argv[]) {
              }
          }
  
@@ -130,28 +133,37 @@ index 9f287713..42fa09c1 100644
  
  quit:
 diff --git a/platform/ios/precompile-lua.sh b/platform/ios/precompile-lua.sh
-index cf2cfbd9..52c4b7af 100755
+index 41054ff86..6300c8659 100755
 --- a/platform/ios/precompile-lua.sh
 +++ b/platform/ios/precompile-lua.sh
-@@ -78,8 +78,11 @@ while IFS= read -r -d '' src; do
+@@ -19,7 +19,7 @@ if [ $# -lt 1 ] || [ ! -d "$1" ]; then
+     exit 1
+ fi
+ 
+-TARGET_DIR="$1"
++TARGET_DIR="$(cd "$1" && pwd)"
+ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ 
+ # Locate a host luajit. Prefer the one we built ourselves (same LuaJIT
+@@ -75,8 +75,11 @@ while IFS= read -r -d '' src; do
          continue
      fi
      tmp="${src}.bc.tmp"
 -    if LUA_PATH="${HOST_LUAJIT_SHARE}/?.lua;;" \
 -        "${HOST_LUAJIT}" -b "$src" "$tmp" 2>/dev/null; then
-+    # Keep the debug info (-g): error messages need it, and so does
-+    # japanese.koplugin, which finds its data files through its own source
-+    # path. That path has to be relative to the app dir, hence the cd.
++    # Keep the debug info (-g), so that errors come with line numbers. This
++    # also stores the source path, which japanese.koplugin uses to find its
++    # data files: compile from the app dir to keep that path relative.
 +    if (cd "$TARGET_DIR" && LUA_PATH="${HOST_LUAJIT_SHARE}/?.lua;;" \
 +        "${HOST_LUAJIT}" -bg "${src#"$TARGET_DIR"/}" "$tmp") 2>/dev/null; then
          mv -f "$tmp" "$src"
          count_compiled=$((count_compiled + 1))
      else
 diff --git a/platform/ios/project.yml b/platform/ios/project.yml
-index 540fc90a..f72515bd 100644
+index 82b623a5b..0c5a3c4ea 100644
 --- a/platform/ios/project.yml
 +++ b/platform/ios/project.yml
-@@ -63,6 +63,12 @@ targets:
+@@ -58,6 +58,18 @@ targets:
          LD_RUNPATH_SEARCH_PATHS:
            - $(inherited)
            - "@executable_path/app/libs"
@@ -161,6 +173,12 @@ index 540fc90a..f72515bd 100644
 +          # allowed in hardened program". It does try @rpath/libs/libfoo.dylib
 +          # first in every app, and this entry makes that lookup succeed.
 +          - "@executable_path/app"
++        # Lua finds the ko_ios_* functions in the executable at runtime
++        # (ffi.C), so nothing refers to them at link time. A Release build
++        # would hide, strip or drop them, and startup would fail.
++        GCC_SYMBOLS_PRIVATE_EXTERN: NO
++        DEAD_CODE_STRIPPING: NO
++        STRIP_INSTALLED_PRODUCT: NO
          # Embedded dylibs need this; iOS 14+ enforces it.
          LD_DYLIB_INSTALL_NAME: ""
          # Quiet the noisy override of macOS-isms.

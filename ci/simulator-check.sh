@@ -17,6 +17,7 @@ if [ -z "${DEVELOPER_DIR:-}" ]; then
   export DEVELOPER_DIR="$newest/Contents/Developer"
 fi
 
+here="$(cd "$(dirname "$0")" && pwd)"
 src="$1"
 label="$2"
 work="$(mktemp -d)"
@@ -66,13 +67,12 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 
 xcrun simctl uninstall "$udid" rocks.koreader.ios 2>/dev/null || true
 xcrun simctl install "$udid" "$app"
-SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch --console-pty "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1 &
+# Без --console-pty: simctl иногда закрывает вместе с терминалом и само приложение.
+SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1
 
 # Без этой проверки домашний экран после падения сошёл бы за интерфейс.
-running() {
-  xcrun simctl spawn "$udid" launchctl list |
-    awk '/UIKitApplication:rocks\.koreader\.ios/ && $1 ~ /^[0-9]+$/ {ok = 1} END {exit !ok}'
-}
+# Программы симулятора видны среди обычных процессов Mac.
+running() { pgrep -f '/KOReader\.app/KOReader' >/dev/null; }
 
 result=black
 for _ in $(seq 1 24); do
@@ -104,8 +104,20 @@ log="$data/Documents/crash.log"
 xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
 echo "--- [$label] журнал, начало"; head -c 4500 "$log"; echo
 echo "--- [$label] журнал, конец"; tail -c 2500 "$log"; echo
-for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
-  if [ -f "$f" ]; then echo "--- [$label] $f"; head -c 4000 "$f"; echo; mv "$f" "$work/"; fi
+reports="$HOME/Library/Logs/DiagnosticReports"
+if [ "$result" = crashed ]; then
+  echo "--- [$label] системный журнал"
+  xcrun simctl spawn "$udid" log show --style compact --last 3m \
+    --predicate 'eventMessage CONTAINS[c] "koreader" AND (process IN {"SpringBoard", "runningboardd", "launchd_sim", "installd", "installcoordinationd", "assertiond"} OR subsystem == "com.apple.launchservices")' 2>/dev/null |
+    grep -i "terminat\|exit\|kill\|crash\|death\|died\|signal\|invalidat" | cut -c1-420 | tail -40 || true
+  # Система пишет отчёт о падении не сразу
+  for _ in $(seq 1 12); do
+    if compgen -G "$reports/KOReader*" >/dev/null; then break; fi
+    sleep 5
+  done
+fi
+for f in "$reports"/KOReader*; do
+  if [ -f "$f" ]; then echo "--- [$label] $f"; python3 "$here/crash-summary.py" "$f"; mv "$f" "$work/"; fi
 done
 if [ -n "${SHOW_SCREENSHOT:-}" ]; then
   sips -Z 760 -s format jpeg -s formatOptions 45 "$work/shot.png" --out "$work/shot.jpg" >/dev/null
