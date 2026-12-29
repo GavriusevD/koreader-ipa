@@ -49,6 +49,17 @@ for name, title in (("sample-book", "Sample book"), ("shared-book", "Shared book
         z.writestr("t.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1>' + f"<p>This is the {title.lower()}. </p>" * 40 + "</body></html>")
 P
 cp "$here/scan.djvu" "$work/shared-scan.djvu"
+python3 - "$work/long-book.epub" <<'P'
+import sys, zipfile
+chapters = range(1, 7)
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+    z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    z.writestr("c.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Long book</dc:title><dc:language>en</dc:language><dc:identifier id="i">long-book</dc:identifier></metadata><manifest><item id="n" href="n.ncx" media-type="application/x-dtbncx+xml"/>' + "".join(f'<item id="c{c}" href="c{c}.xhtml" media-type="application/xhtml+xml"/>' for c in chapters) + '</manifest><spine toc="n">' + "".join(f'<itemref idref="c{c}"/>' for c in chapters) + "</spine></package>")
+    z.writestr("n.ncx", '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>' + "".join(f'<navPoint id="p{c}" playOrder="{c}"><navLabel><text>Chapter {c}</text></navLabel><content src="c{c}.xhtml"/></navPoint>' for c in chapters) + "</navMap></ncx>")
+    for c in chapters:
+        z.writestr(f"c{c}.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{c}</title></head><body><h1>Chapter {c}</h1>' + "".join(f"<p>Chapter {c}, paragraph {n}. " + "The quick brown fox jumps over the lazy dog. " * 6 + "</p>" for n in range(1, 41)) + "</body></html>")
+P
 cp "$work/sample-book.epub" "$work/shared-book.epub" "$work/shared-scan.djvu" "$storage/"
 
 cd "$here"; xcodegen generate -q
@@ -83,6 +94,43 @@ sim launch "$bundle_id" >/dev/null; sleep 25
 sim terminate "$bundle_id" || true
 if [ -z "${VIEW_ONLY:-}" ]; then
 t testFolderVisible
+
+# Page browser: после него книга должна остаться как была
+scene() {
+  local name="$1" file="$2" mode="$3" log result=FAILED
+  rm -rf "$docs/${file%.*}.sdr"
+  sed -e "s/@NAME@/$name/" -e "s/@FILE@/$file/" -e "s/@MODE@/$mode/" "$here/page_browser.lua" > "$docs/patches/2-ci.lua"
+  sim launch "$bundle_id" >/dev/null
+  for _ in $(seq 1 40); do
+    sleep 5
+    if grep -aq "^CI $name: \(done\|FAILED\)" "$docs/crash.log"; then break; fi
+  done
+  echo "################ page browser: $name"
+  log="$(grep -a -A12 "^CI \|error in inline\|failed to run" "$docs/crash.log" | cut -c1-260 | head -70)"
+  echo "$log"
+  pgrep -f '/KOReader\.app/KOReader' | while read -r pid; do ps -o rss= -p "$pid"; done | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
+  case "$log" in
+    *FAILED*|*CHANGED*|*WRONG*|*"failed to run"*) ;;
+    *"as it was"*OK*"$name: done"*) result=passed;;
+  esac
+  echo "RESULT page browser, $name: $result"
+  sim terminate "$bundle_id" 2>/dev/null || true
+  for f in "$docs"/ci-"$name"-*.png; do if [ -f "$f" ]; then mv "$f" "/tmp/ko-e2e/7-$(basename "$f" | sed 's/^ci-//')"; fi; done
+  rm "$docs/patches/2-ci.lua"
+}
+cp "$here/scan.djvu" "$docs/pages.djvu"; cp "$work/long-book.epub" "$docs/long-book.epub"
+scene djvu-scroll pages.djvu scroll
+scene djvu-page pages.djvu page
+scene epub-page long-book.epub page
+scene epub-scroll long-book.epub scroll
+# для сравнения: прежний код миниатюр
+thumbnails="$(sim get_app_container "$bundle_id" app)/app/frontend/apps/reader/modules/readerthumbnail.lua"
+cp "$thumbnails" "$work/thumbnails.new"
+git -C "$here/../koreader" show HEAD:frontend/apps/reader/modules/readerthumbnail.lua > "$thumbnails"
+scene old-code-djvu pages.djvu page
+scene old-code-epub long-book.epub page
+cp "$work/thumbnails.new" "$thumbnails"
+rm -rf "$docs"/pages.djvu "$docs"/long-book.epub "$docs"/*.sdr
 
 # Справку закрываем, дальше всё нажатиями
 cat > "$docs/patches/2-ci.lua" <<'L'

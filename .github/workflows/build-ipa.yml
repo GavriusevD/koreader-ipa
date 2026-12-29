@@ -72,6 +72,8 @@ jobs:
           git apply ../patches/ios-import.patch
           # Кеш страниц по размеру памяти: без него листание медленное
           git apply ../patches/ios-cache.patch
+          # Page browser: ошибка в запросе к статистике и сбитые настройки открытой книги
+          git apply ../patches/page-browser.patch
           git submodule update --init --depth 1 --jobs 3 base l10n resources/fonts
           git -C base fetch -q --depth 1 origin "$BASE_COMMIT"
           git -C base checkout -q --detach "$BASE_COMMIT"
