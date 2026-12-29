@@ -106,4 +106,14 @@ final class ImportTests: XCTestCase {
         tap(0.5, 0.945)
         shot("4-tab")
     }
+
+    func testErrorScreen() {
+        koreader.launch()
+        let text = koreader.textViews.firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "no error text on screen")
+        shot("5-error")
+        let value = text.value as? String ?? ""
+        print("label: \(value)")
+        XCTAssertTrue(value.contains("reader.lua:2: test error"), "no line number in the message")
+    }
 }

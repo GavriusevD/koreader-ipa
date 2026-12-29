@@ -1,5 +1,5 @@
 diff --git a/frontend/device/sdl/device.lua b/frontend/device/sdl/device.lua
-index e4ff4e05..04b5e29d 100644
+index e4ff4e0..04b5e29 100644
 --- a/frontend/device/sdl/device.lua
 +++ b/frontend/device/sdl/device.lua
 @@ -188,9 +188,52 @@ local iOS = Device:extend{
@@ -56,7 +56,7 @@ index e4ff4e05..04b5e29d 100644
      if home and home ~= "" then
          self.home_dir = home
 diff --git a/platform/ios/ios_filepicker.m b/platform/ios/ios_filepicker.m
-index d3a79863..54e8afd8 100644
+index d3a7986..54e8afd 100644
 --- a/platform/ios/ios_filepicker.m
 +++ b/platform/ios/ios_filepicker.m
 @@ -21,6 +21,9 @@
@@ -225,7 +225,7 @@ index d3a79863..54e8afd8 100644
   * pixels (UIKit reports points; KOReader's framebuffer is in pixels).
   * Called from framebuffer_SDL3.lua to letterbox the UI inside the
 diff --git a/platform/ios/ios_loader.m b/platform/ios/ios_loader.m
-index 42fa09c1..31be5c28 100644
+index 47739af..2b58f5b 100644
 --- a/platform/ios/ios_loader.m
 +++ b/platform/ios/ios_loader.m
 @@ -31,6 +31,9 @@
@@ -237,8 +237,8 @@ index 42fa09c1..31be5c28 100644
 +
  /* Nothing reads stdout/stderr of a sideloaded app. Send them to crash.log in
   * Documents: the Files app can reach it, and KOReader's own bug report uses
-  * that name. The log of the previous run is kept as crash.prev.log. */
-@@ -175,6 +178,15 @@ int main(int argc, char *argv[]) {
+  * that name. The log of the previous run is kept as crash.prev.log.
+@@ -177,6 +180,15 @@ int main(int argc, char *argv[]) {
              }
          }
  

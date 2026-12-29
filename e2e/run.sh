@@ -106,6 +106,13 @@ L
 xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
 t testViewMode
 rm "$docs/patches/2-ci.lua"
+# Ошибка при запуске должна быть видна на экране
+bundle="$(xcrun simctl get_app_container "$udid" rocks.koreader.ios app)"
+xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
+cp "$bundle/app/reader.lua" "$work/reader.lua"
+printf 'local function check()\n    error("test error")\nend\ncheck()\n' > "$bundle/app/reader.lua"
+t testErrorScreen
+cp "$work/reader.lua" "$bundle/app/reader.lua"
 sleep 20
 for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
   if [ -f "$f" ]; then echo "--- $f"; python3 "$here/../ci/crash-summary.py" "$f"; fi
