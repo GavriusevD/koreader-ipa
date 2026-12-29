@@ -55,7 +55,7 @@ xcrun simctl terminate "$udid" com.apple.DocumentsApp || true
 root="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Shared/AppGroup"
 storage="$(find "$root" -maxdepth 2 -type d -name 'File Provider Storage' | while read -r d; do
   id="$(/usr/libexec/PlistBuddy -c 'Print :MCMMetadataIdentifier' "$(dirname "$d")/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null || true)"
-  echo "$id|$d" >&2; [ "$id" = group.com.apple.FileProvider.LocalStorage ] && echo "$d"; done | head -1)"
+  if [ "$id" = group.com.apple.FileProvider.LocalStorage ]; then echo "$d"; fi; done)"
 echo "storage: $storage"
 cp "$work/sample-book.epub" "$work/shared-book.epub" "$storage/"
 
@@ -94,6 +94,18 @@ ls -la "$docs" | grep -i book || true
 cmp "$work/shared-book.epub" "$docs/shared-book.epub" && echo "RESULT open-in: file is intact"
 grep -a "opening file" "$docs/crash.log" | tail -2 || true
 tail -c 1500 "$docs/crash.log"
+# Режим просмотра PDF и DjVu: лента по умолчанию и переключение на одну страницу
+python3 "$here/make_pdf.py" "$docs/pages.pdf"
+cat > "$docs/patches/2-ci.lua" <<'L'
+local DataStorage = require("datastorage")
+local UIManager = require("ui/uimanager")
+UIManager:scheduleIn(3, function()
+    require("apps/reader/readerui"):showReader(DataStorage:getDataDir() .. "/pages.pdf")
+end)
+L
+xcrun simctl terminate "$udid" rocks.koreader.ios 2>/dev/null || true
+t testViewMode
+rm "$docs/patches/2-ci.lua"
 sleep 20
 for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
   if [ -f "$f" ]; then echo "--- $f"; python3 "$here/../ci/crash-summary.py" "$f"; fi

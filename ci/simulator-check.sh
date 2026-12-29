@@ -70,10 +70,8 @@ xcrun simctl install "$udid" "$app"
 SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch --console-pty "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1 &
 
 # Без этой проверки домашний экран после падения сошёл бы за интерфейс.
-running() {
-  xcrun simctl spawn "$udid" launchctl list |
-    awk '/UIKitApplication:rocks\.koreader\.ios/ && $1 ~ /^[0-9]+$/ {ok = 1} END {exit !ok}'
-}
+# Программы симулятора видны среди обычных процессов Mac.
+running() { pgrep -f '/KOReader\.app/KOReader' >/dev/null; }
 
 result=black
 for _ in $(seq 1 24); do

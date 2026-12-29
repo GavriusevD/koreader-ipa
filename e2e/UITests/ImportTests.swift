@@ -90,4 +90,19 @@ final class ImportTests: XCTestCase {
         sleep(12)
         shot("3-opened")
     }
+
+    func tap(_ x: Double, _ y: Double) {
+        koreader.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        sleep(2)
+    }
+
+    func testViewMode() {
+        koreader.launch()
+        sleep(12)
+        shot("4-default")
+        tap(0.5, 0.93)
+        shot("4-menu")
+        tap(0.5, 0.945)
+        shot("4-tab")
+    }
 }

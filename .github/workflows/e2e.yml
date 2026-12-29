@@ -32,7 +32,7 @@ jobs:
       - name: Запуск, три раза
         run: |
           for i in 1 2 3; do ci/simulator-check.sh "$APP" "запуск $i" > "/tmp/check$i.txt" 2>&1 || true; grep RESULT "/tmp/check$i.txt" || tail -20 "/tmp/check$i.txt"; done
-          for i in 1 2 3; do if ! grep -q "RESULT.*visible" "/tmp/check$i.txt"; then grep -A80 "DiagnosticReports" "/tmp/check$i.txt" || tail -60 "/tmp/check$i.txt"; fi; done
+          for i in 1 2 3; do if ! grep -q "RESULT.*visible" "/tmp/check$i.txt"; then grep -A80 "DiagnosticReports" "/tmp/check$i.txt" || tail -60 "/tmp/check$i.txt"; pgrep -fl KOReader || true; fi; done
       - name: Пройти импорт
         if: always()
         run: |
