@@ -42,7 +42,7 @@ scene() {
   log="$(grep -a -A12 "^CI \|error in inline\|stack traceback" "$out/$name.log" | cut -c1-260 | head -70)"
   echo "$log"
   if ! grep -aq "^CI" "$out/$name.log"; then tail -30 "$out/$name.log"; fi
-  pgrep -f "luajit reader.lua" | while read -r pid; do ps -o rss= -p "$pid"; done | sort -n | tail -1 | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
+  { pgrep -f "luajit reader.lua" || true; } | while read -r pid; do ps -o rss= -p "$pid" || true; done | sort -n | tail -1 | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
   case "$log" in
     *FAILED*|*CHANGED*|*WRONG*) ;;
     *"as it was"*OK*"$name: done"*) result=passed;;

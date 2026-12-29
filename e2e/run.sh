@@ -98,7 +98,7 @@ scene() {
   echo "################ page browser: $name"
   log="$(grep -a -A12 "^CI \|error in inline\|failed to run" "$docs/crash.log" | cut -c1-260 | head -70)"
   echo "$log"
-  pgrep -f '/KOReader\.app/KOReader' | while read -r pid; do ps -o rss= -p "$pid"; done | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
+  { pgrep -f '/KOReader\.app/KOReader' || true; } | while read -r pid; do ps -o rss= -p "$pid" || true; done | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
   case "$log" in
     *FAILED*|*CHANGED*|*WRONG*|*"failed to run"*) ;;
     *"as it was"*OK*"$name: done"*) result=passed;;

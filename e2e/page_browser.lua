@@ -135,6 +135,7 @@ co = coroutine.create(function()
     page = r:getCurrentPage()
     local xpointer = r.rolling and r.rolling.xpointer
     r:onClose()
+    r:showFileManager(file)
     local saved = DocSettings:open(file)
     local place = saved:readSetting(xpointer and "last_xpointer" or "last_page")
     say("closed on %s, saved place %s: %s", xpointer or page, tostring(place),
