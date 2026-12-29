@@ -5,36 +5,40 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  NEW: "18097827566" # с импортом
+  OLD: "18094784095" # без импорта, для сравнения
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  e2e:
+  launches:
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      ARTIFACT: "18097827566"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Взять собранный IPA
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: for v in NEW OLD; do ci/get-ipa.sh "${!v}" "$RUNNER_TEMP/$v"; done
+      - name: Запуски новой и старой сборки по очереди
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/ko.zip"
-          mkdir "$RUNNER_TEMP/ipa" && cd "$RUNNER_TEMP/ipa"
-          ditto -x -k ../ko.zip .
-          inner="$(find . -maxdepth 1 -name '*.ipa' -print -quit)"
-          if [ -n "$inner" ]; then ditto -x -k "$inner" .; fi
-          echo "APP=$PWD/Payload/KOReader.app" >> "$GITHUB_ENV"
-          ls -la Payload/KOReader.app
-          plutil -p Payload/KOReader.app/Info.plist | grep -i "sharing\|InPlace"
-      - name: Запуск, три раза
-        run: |
-          for i in 1 2 3; do ci/simulator-check.sh "$APP" "запуск $i" > "/tmp/check$i.txt" 2>&1 || true; grep RESULT "/tmp/check$i.txt" || tail -20 "/tmp/check$i.txt"; done
-          for i in 1 2 3; do if ! grep -q "RESULT.*visible" "/tmp/check$i.txt"; then grep -A80 "DiagnosticReports" "/tmp/check$i.txt" || tail -60 "/tmp/check$i.txt"; pgrep -fl KOReader || true; fi; done
-      - name: Пройти импорт
-        if: always()
-        run: |
+          for i in 1 2 3 4; do for v in NEW OLD; do
+            ci/simulator-check.sh "$RUNNER_TEMP/$v/Payload/KOReader.app" "$v $i" > "/tmp/$v$i.txt" 2>&1 || true
+            grep RESULT "/tmp/$v$i.txt" || tail -20 "/tmp/$v$i.txt"
+          done; done
+          for f in /tmp/NEW?.txt /tmp/OLD?.txt; do
+            if ! grep -q "RESULT.*visible" "$f"; then echo "================ $f"; tail -c 1200 "$f" | head -5; sed -n '/системный журнал/,$p' "$f"; fi
+          done
+  walkthrough:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ci/get-ipa.sh "$NEW" "$RUNNER_TEMP/NEW"
+      - run: |
           if ! command -v xcodegen >/dev/null; then brew install -q xcodegen; fi
-          e2e/run.sh "$APP"
+          e2e/run.sh "$RUNNER_TEMP/NEW/Payload/KOReader.app"

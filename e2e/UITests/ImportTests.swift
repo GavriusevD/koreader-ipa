@@ -80,11 +80,12 @@ final class ImportTests: XCTestCase {
         share.tap()
         sleep(4)
         shot("3-share")
-        let target = item(files, "KOReader")
-        let open = item(files, "Open in KOReader")
-        if open.exists { open.tap() } else if target.waitForExistence(timeout: 8) { target.tap() } else {
-            print(files.debugDescription)
-            XCTFail("KOReader is not in the share sheet")
+        // The folder behind the sheet is called KOReader too: take the app icon.
+        let sheet = files.otherElements["ActivityListView"].firstMatch
+        let scope: XCUIElement = sheet.waitForExistence(timeout: 8) ? sheet : files
+        let icon = scope.descendants(matching: .cell).matching(NSPredicate(format: "label == %@", "KOReader")).firstMatch
+        if icon.waitForExistence(timeout: 5), icon.isHittable { icon.tap() } else {
+            files.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.49)).tap()
         }
         XCTAssertTrue(koreader.wait(for: .runningForeground, timeout: 25), "KOReader did not open")
         sleep(12)
@@ -100,7 +101,7 @@ final class ImportTests: XCTestCase {
         koreader.launch()
         sleep(12)
         shot("4-default")
-        tap(0.5, 0.93)
+        tap(0.5, 0.86)
         shot("4-menu")
         tap(0.5, 0.945)
         shot("4-tab")
