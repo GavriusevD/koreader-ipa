@@ -51,12 +51,17 @@ final class ImportTests: XCTestCase {
         let share = files.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 5), "no Share item")
         share.tap()
-        sleep(5)
+        let sheet = files.otherElements["ActivityListView"].firstMatch
+        if !sheet.waitForExistence(timeout: 20), share.exists {
+            share.tap()
+            _ = sheet.waitForExistence(timeout: 20)
+        }
+        sleep(3)
         shot(name)
-        // The folder behind the sheet is called KOReader too, but it is higher up.
-        let all = files.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "KOReader")).allElementsBoundByIndex
-        for e in all { print("label: KOReader type \(e.elementType.rawValue) \(e.frame)") }
-        return all.first { $0.frame.minY > files.frame.height * 0.4 && $0.frame.height > 20 }
+        print("label: share sheet for \(file) is open: \(sheet.exists)")
+        // The folder behind the sheet has a longer label: "KOReader, 18 items".
+        let icon = files.cells.matching(NSPredicate(format: "label == %@", "KOReader")).firstMatch
+        return icon.waitForExistence(timeout: 5) ? icon : nil
     }
 
     func testDjvuBefore() {
@@ -115,6 +120,10 @@ final class ImportTests: XCTestCase {
         koreader.launch()
         sleep(12)
         shot("4-default")
+        // scroll by about a third of the screen
+        point(0.5, 0.65).press(forDuration: 0.1, thenDragTo: point(0.5, 0.3), withVelocity: .slow, thenHoldForDuration: 0.6)
+        sleep(3)
+        shot("4-scrolled")
         tap(0.5, 0.86)      // above the footer: settings panel
         tap(0.5, 0.945)     // fourth tab
         shot("4-tab")

@@ -283,10 +283,10 @@ index d3a798635..54e8afd85 100644
   * pixels (UIKit reports points; KOReader's framebuffer is in pixels).
   * Called from framebuffer_SDL3.lua to letterbox the UI inside the
 diff --git a/platform/ios/ios_loader.m b/platform/ios/ios_loader.m
-index 300f617cf..0e735e701 100644
+index c3865e36c..ee84f90cb 100644
 --- a/platform/ios/ios_loader.m
 +++ b/platform/ios/ios_loader.m
-@@ -26,6 +26,9 @@
+@@ -27,6 +27,9 @@
  #include "lualib.h"
  #include "lauxlib.h"
  
@@ -296,7 +296,7 @@ index 300f617cf..0e735e701 100644
  #define LOGNAME "iOS loader"
  #define LANGUAGE "en_US.UTF-8"
  #define LUA_ERROR "failed to run lua chunk: %s\n"
-@@ -89,6 +92,15 @@ int main(int argc, char *argv[]) {
+@@ -161,6 +164,15 @@ int main(int argc, char *argv[]) {
              goto quit;
          }
  

@@ -17,7 +17,7 @@ plutil -replace DTPlatformName -string iphonesimulator "$app/Info.plist"
 find "$app" -type f \( -name '*.dylib' -o -perm -100 \) -print0 | xargs -0 -n1 codesign -f -s - 2>/dev/null || true
 # то же приложение без описаний форматов, для сравнения
 before="$work/before/KOReader.app"; mkdir "$work/before"; cp -R "$app" "$before"
-plutil -remove UTImportedTypeDeclarations "$before/Info.plist"
+plutil -remove UTImportedTypeDeclarations "$before/Info.plist" || true
 codesign -f -s - "$app" "$before" 2>/dev/null
 
 xcrun simctl list devices available -j > "$work/devices.json"
@@ -62,10 +62,12 @@ t() {
   grep "label: " "$work/$1.txt" | cut -c1-200 | head -12 || true
 }
 
-sim install "$before"
-t testDjvuBefore
-cat /tmp/ko-e2e/before.txt || true
-sim uninstall "$bundle_id"
+if [ -z "${VIEW_ONLY:-}" ]; then
+  sim install "$before"
+  t testDjvuBefore
+  cat /tmp/ko-e2e/before.txt || true
+fi
+sim uninstall "$bundle_id" || true
 
 sim install "$app"
 docs="$(sim get_app_container "$bundle_id" data)/Documents"
@@ -79,6 +81,7 @@ L
 # Первый запуск: приложение создаёт свои файлы и показывает справку
 sim launch "$bundle_id" >/dev/null; sleep 25
 sim terminate "$bundle_id" || true
+if [ -z "${VIEW_ONLY:-}" ]; then
 t testFolderVisible
 
 # Справку закрываем, дальше всё нажатиями
@@ -101,6 +104,7 @@ cmp "$work/shared-scan.djvu" "$docs/shared-scan.djvu" && echo "RESULT open-in dj
 grep -a "opening file" "$docs/crash.log" | sed 's/.*Documents/Documents/' | tail -4 || true
 tail -c 700 "$docs/crash.log"; echo
 sim terminate "$bundle_id" 2>/dev/null || true
+fi
 
 # Режим просмотра DjVu: лента по умолчанию и переключение на одну страницу
 cp "$here/scan.djvu" "$docs/pages.djvu"
@@ -110,8 +114,28 @@ local UIManager = require("ui/uimanager")
 UIManager:scheduleIn(3, function()
     require("apps/reader/readerui"):showReader(DataStorage:getDataDir() .. "/pages.djvu")
 end)
+local function report()
+    local ui = require("apps/reader/readerui").instance
+    local a = ui.view.page_area
+    print(string.format("CI free memory: %s, page cache: %.0f MB, zoom %s %.4f, page area x=%.1f y=%.1f w=%.1f h=%.1f",
+        tostring(require("util").calcFreeMem()), require("document/doccache").size / 1024 / 1024,
+        ui.zooming.zoom_mode, ui.view.state.zoom, a.x, a.y, a.w, a.h))
+end
+UIManager:scheduleIn(8, function() local ok, err = pcall(report); if not ok then print("CI report failed", err) end end)
 L
 t testViewMode
+grep -a "^CI " "$docs/crash.log" || true
+if [ -z "${VIEW_ONLY:-}" ]; then
+  # то же с большим кешем, как на телефоне
+  sim terminate "$bundle_id" 2>/dev/null || true
+  mkdir "$work/small"; mv /tmp/ko-e2e/4-*.png "$work/small/"
+  rm -rf "$docs"/pages.sdr
+  printf 'return {\n    ["DGLOBAL_CACHE_SIZE_MINIMUM"] = 268435456,\n}\n' > "$docs/defaults.custom.lua"
+  t testViewMode
+  grep -a "^CI " "$docs/crash.log" || true
+  for f in /tmp/ko-e2e/4-*.png; do mv "$f" "${f%.png}-bigcache.png"; done
+  mv "$work"/small/*.png /tmp/ko-e2e/
+fi
 rm "$docs/patches/2-ci.lua"
 sim terminate "$bundle_id" 2>/dev/null || true
 
@@ -125,6 +149,6 @@ for f in "$HOME"/Library/Logs/DiagnosticReports/KOReader*; do
   if [ -f "$f" ]; then echo "--- $f"; python3 "$here/../ci/crash-summary.py" "$f"; fi
 done
 for f in /tmp/ko-e2e/*.png; do
-  n="$(basename "$f" .png)"; sips -Z 620 -s format jpeg -s formatOptions 40 "$f" --out "$work/$n.jpg" >/dev/null
+  n="${VIEW_ONLY:-}$(basename "$f" .png)"; sips -Z 620 -s format jpeg -s formatOptions 40 "$f" --out "$work/$n.jpg" >/dev/null
   echo; echo "JPEG-BEGIN $n"; base64 -i "$work/$n.jpg" | fold -w 200; echo "JPEG-END $n"
 done

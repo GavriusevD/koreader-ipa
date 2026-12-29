@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: koreader-ipa
@@ -67,11 +68,15 @@ jobs:
             platform/ios/project.yml
           # Чёрный экран при запуске: поиск библиотек, crash.log и ошибка на экране
           git apply ../patches/ios-startup.patch
-          # Книги: кнопка «Import files here» и «Открыть в KOReader» из других приложений
+          # Книги: кнопка «Import files here» и «Поделиться → KOReader»
           git apply ../patches/ios-import.patch
+          # Кеш страниц по размеру памяти: без него листание медленное
+          git apply ../patches/ios-cache.patch
           git submodule update --init --depth 1 --jobs 3 base l10n resources/fonts
           git -C base fetch -q --depth 1 origin "$BASE_COMMIT"
           git -C base checkout -q --detach "$BASE_COMMIT"
+          # DjVu: при прокрутке и обрезке полей рисовалась не та часть страницы
+          git -C base apply ../../patches/djvu-offset.patch
           git -C base submodule update --init --recursive --depth 1
           git describe
 
@@ -200,3 +205,12 @@ jobs:
       - name: Пройти импорт в симуляторе
         if: always()
         run: e2e/run.sh "$APP"
+
+      - name: Прежняя сборка, режим просмотра DjVu
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VIEW_ONLY: old-
+        run: |
+          ci/get-ipa.sh 18132835355 "$RUNNER_TEMP/OLD"
+          e2e/run.sh "$RUNNER_TEMP/OLD/Payload/KOReader.app"
