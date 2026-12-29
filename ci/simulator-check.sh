@@ -67,7 +67,8 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 
 xcrun simctl uninstall "$udid" rocks.koreader.ios 2>/dev/null || true
 xcrun simctl install "$udid" "$app"
-SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch --console-pty "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1 &
+# Без --console-pty: simctl иногда закрывает вместе с терминалом и само приложение.
+SIMCTL_CHILD_SDL_RENDER_DRIVER=opengles2 xcrun simctl launch "$udid" rocks.koreader.ios > "$work/console.txt" 2>&1
 
 # Без этой проверки домашний экран после падения сошёл бы за интерфейс.
 # Программы симулятора видны среди обычных процессов Mac.
