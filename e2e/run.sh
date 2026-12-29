@@ -101,6 +101,7 @@ t testOpenIn
 cmp "$work/shared-book.epub" "$docs/shared-book.epub" && echo "RESULT open-in: file is intact"
 t testOpenInDjvu
 cmp "$work/shared-scan.djvu" "$docs/shared-scan.djvu" && echo "RESULT open-in djvu: file is intact"
+t testResume
 grep -a "opening file" "$docs/crash.log" | sed 's/.*Documents/Documents/' | tail -4 || true
 tail -c 700 "$docs/crash.log"; echo
 sim terminate "$bundle_id" 2>/dev/null || true

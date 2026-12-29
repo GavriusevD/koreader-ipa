@@ -114,7 +114,7 @@ index 0a51548e0..ce1588cba 100644
  </dict>
  </plist>
 diff --git a/platform/ios/ios_filepicker.m b/platform/ios/ios_filepicker.m
-index d3a798635..54e8afd85 100644
+index d3a798635..4d56b11b5 100644
 --- a/platform/ios/ios_filepicker.m
 +++ b/platform/ios/ios_filepicker.m
 @@ -21,6 +21,9 @@
@@ -127,7 +127,7 @@ index d3a798635..54e8afd85 100644
  
  #include <stdbool.h>
  #include <stdint.h>
-@@ -196,6 +199,154 @@ ko_pick_state_t ko_ios_pick_folder_poll(char *out_path, size_t path_cap,
+@@ -196,6 +199,169 @@ ko_pick_state_t ko_ios_pick_folder_poll(char *out_path, size_t path_cap,
      return state;
  }
  
@@ -263,7 +263,22 @@ index d3a798635..54e8afd85 100644
 +        g_launch_file = copy.path;
 +        return;
 +    }
-+    g_sdl_handle_url(self, cmd, copy ?: url);
++    NSURL *target = copy ?: url;
++    if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
++        g_sdl_handle_url(self, cmd, target);
++        return;
++    }
++    /* iOS passes the file before the app is back on screen and drops what is
++     * drawn until then, so the old page would stay visible. Wait. */
++    __block id observer = [NSNotificationCenter.defaultCenter
++        addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
++        usingBlock:^(NSNotification *note) {
++            [NSNotificationCenter.defaultCenter removeObserver:observer];
++            observer = nil;
++            dispatch_async(dispatch_get_main_queue(), ^{
++                g_sdl_handle_url(self, cmd, target);
++            });
++        }];
 +}
 +
 +__attribute__((constructor)) static void ko_ios_hook_handle_url(void) {

@@ -109,8 +109,23 @@ final class ImportTests: XCTestCase {
         guard let icon = shareIcon(file, "\(name)-share") else { return XCTFail("KOReader is not offered for \(file)") }
         icon.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         XCTAssertTrue(koreader.wait(for: .runningForeground, timeout: 25), "KOReader did not open")
-        sleep(12)
+        sleep(10)
         shot("\(name)-opened")
+        tap(0.8, 0.5)       // next page
+        shot("\(name)-opened-next")
+    }
+
+    /// Leave the app and come back: does the screen still react?
+    func testResume() {
+        koreader.launch()
+        sleep(12)
+        files.launch()
+        sleep(6)
+        koreader.activate()
+        sleep(5)
+        shot("6-resumed")
+        tap(0.8, 0.5)
+        shot("6-resumed-next")
     }
 
     func testOpenIn() { openIn("shared-book", "3-epub") }        // starts the app

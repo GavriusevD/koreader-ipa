@@ -205,12 +205,3 @@ jobs:
       - name: Пройти импорт в симуляторе
         if: always()
         run: e2e/run.sh "$APP"
-
-      - name: Прежняя сборка, режим просмотра DjVu
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VIEW_ONLY: old-
-        run: |
-          ci/get-ipa.sh 18132835355 "$RUNNER_TEMP/OLD"
-          e2e/run.sh "$RUNNER_TEMP/OLD/Payload/KOReader.app"
