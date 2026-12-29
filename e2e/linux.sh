@@ -41,7 +41,7 @@ scene() {
   echo "################ $name"
   log="$(grep -a -A12 "^CI \|error in inline\|stack traceback" "$out/$name.log" | cut -c1-260 | head -70)"
   echo "$log"
-  if ! grep -aq "^CI" "$out/$name.log"; then tail -30 "$out/$name.log"; fi
+  if ! grep -aq "^CI $name: done" "$out/$name.log"; then tail -30 "$out/$name.log" | cut -c1-250; fi
   { pgrep -f "luajit reader.lua" || true; } | while read -r pid; do ps -o rss= -p "$pid" || true; done | sort -n | tail -1 | awk '{printf "memory: %.0f MB\n", $1 / 1024}'
   case "$log" in
     *FAILED*|*CHANGED*|*WRONG*) ;;
@@ -55,9 +55,17 @@ scene djvu-page pages.djvu page
 scene epub-page long-book.epub page
 scene epub-scroll long-book.epub scroll
 cp "$module" "$out/new.lua"; cp "$3" "$module"
-scene old-code-djvu pages.djvu page
-scene old-code-epub long-book.epub page
-cp "$out/new.lua" "$module"
+stat="$app/plugins/statistics.koplugin/main.lua"; cp "$stat" "$out/new-stat.lua"; cp "$4" "$stat"
+# прежняя сборка: сначала как есть (должна упасть), потом с файлом исправления
+scene installed-djvu pages.djvu page
+sed 's/^if os.getenv("KO_IOS").*//' "$here/2-page-browser.lua" > "$KO_HOME/patches/2-page-browser.lua"
+scene fixed-djvu-scroll pages.djvu scroll
+scene fixed-djvu-page pages.djvu page
+scene fixed-epub-page long-book.epub page
+scene fixed-epub-scroll long-book.epub scroll
+# новая сборка вместе с оставшимся файлом исправления
+cp "$out/new.lua" "$module"; cp "$out/new-stat.lua" "$stat"
+scene new-with-file pages.djvu page
 for f in "$KO_HOME"/ci-*.png; do
   n="$(basename "$f" .png)"; convert "$f" -resize x620 -quality 60 "$out/$n.jpg"
   echo; echo "JPEG-BEGIN $n"; base64 -w 200 "$out/$n.jpg"; echo "JPEG-END $n"

@@ -2,7 +2,7 @@ name: Page browser на Linux
 on:
   push:
     branches: [import]
-    paths: ['patches/**', 'e2e/page_browser.lua', 'e2e/linux.sh', '.github/workflows/linux.yml']
+    paths: ['patches/**', 'e2e/*.lua', 'e2e/linux.sh', '.github/workflows/linux.yml']
 permissions:
   contents: read
 concurrency:
@@ -82,4 +82,5 @@ jobs:
         run: |
           python3 e2e/make_epub.py long-book.epub
           git -C koreader show HEAD:frontend/apps/reader/modules/readerthumbnail.lua > old-thumbnail.lua
-          e2e/linux.sh "$(ls -d koreader/koreader-emulator-*/koreader)" "$PWD/long-book.epub" "$PWD/old-thumbnail.lua"
+          git -C koreader show HEAD:plugins/statistics.koplugin/main.lua > old-statistics.lua
+          e2e/linux.sh "$(ls -d koreader/koreader-emulator-*/koreader)" "$PWD/long-book.epub" "$PWD/old-thumbnail.lua" "$PWD/old-statistics.lua"
