@@ -1,0 +1,30 @@
+# Складывает проверенный IPA в черновик релиза этого репозитория,
+# чтобы приложить его к релизу в форке koreader-ios. Черновик потом удаляется.
+name: IPA для релиза
+
+on:
+  push:
+    branches: [import]
+    paths: ['.github/workflows/release.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARTIFACT: 18161066581
+      SHA256: 9058afbf1b921b4f99dd029cea4395ed468426a50b6ef16299c6060cb171d00b
+      IPA: KOReader-iOS-2026.03.73-unsigned.ipa
+    steps:
+      - name: Скачать, сверить и приложить к черновику
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$IPA"
+          echo "$SHA256  $IPA" | sha256sum -c
+          gh release create ipa-transfer "$IPA" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "IPA transfer" --notes "Temporary draft"
