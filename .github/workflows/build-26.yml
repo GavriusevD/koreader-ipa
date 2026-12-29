@@ -8,7 +8,7 @@ name: Проверка на macOS 26
 on:
   push:
     branches: [import]
-    paths: ['patches/**', '.github/workflows/build-26.yml']
+    paths: ['patches/**', 'e2e/run.sh', '.github/workflows/build-26.yml']
 
 permissions:
   contents: read

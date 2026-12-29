@@ -113,13 +113,22 @@ scene djvu-scroll pages.djvu scroll
 scene djvu-page pages.djvu page
 scene epub-page long-book.epub page
 scene epub-scroll long-book.epub scroll
-# для сравнения: прежний код миниатюр
-thumbnails="$(sim get_app_container "$bundle_id" app)/app/frontend/apps/reader/modules/readerthumbnail.lua"
-cp "$thumbnails" "$work/thumbnails.new"
+# Для сравнения. Прежние миниатюры, потом прежняя сборка целиком: она должна упасть,
+# а с файлом исправления 2-page-browser.lua работать
+bundle="$(sim get_app_container "$bundle_id" app)/app"
+thumbnails="$bundle/frontend/apps/reader/modules/readerthumbnail.lua"
+statistics="$bundle/plugins/statistics.koplugin/main.lua"
+cp "$thumbnails" "$work/thumbnails.new"; cp "$statistics" "$work/statistics.new"
 git -C "$here/../koreader" show HEAD:frontend/apps/reader/modules/readerthumbnail.lua > "$thumbnails"
-scene old-code-djvu pages.djvu page
-scene old-code-epub long-book.epub page
-cp "$work/thumbnails.new" "$thumbnails"
+scene old-thumbnails pages.djvu page
+git -C "$here/../koreader" show HEAD:plugins/statistics.koplugin/main.lua > "$statistics"
+scene installed pages.djvu page
+cp "$here/2-page-browser.lua" "$docs/patches/2-page-browser.lua"
+scene fixed-djvu pages.djvu page
+scene fixed-epub long-book.epub scroll
+cp "$work/thumbnails.new" "$thumbnails"; cp "$work/statistics.new" "$statistics"
+scene new-with-file long-book.epub page
+rm "$docs/patches/2-page-browser.lua"
 rm -rf "$docs"/pages.djvu "$docs"/long-book.epub "$docs"/*.sdr
 
 # Справку закрываем, дальше всё нажатиями
